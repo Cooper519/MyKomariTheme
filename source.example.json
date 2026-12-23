@@ -1,0 +1,10 @@
+{
+  "public_host": "status.example.org",
+  "komari_port": 0,
+  "token": "",
+  "nodes": ["", ""],
+  "labels": [
+    { "name": "Node A" },
+    { "name": "Node B" }
+  ]
+}

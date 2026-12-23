@@ -1,0 +1,23 @@
+# 本地配置、凭证和开发环境
+*.json
+!source.example.json
+.env
+.env.*
+*.key
+*.pem
+*.p12
+/private/
+/credentials/
+*.log
+.DS_Store
+.idea/
+.vscode/
+
+# 本地构建产物
+/MyKomariTheme
+/komari-status
+/bin/
+/dist/
+*.exe
+*.test
+*.out

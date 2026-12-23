@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f4ef">
+  <title>Komari · Node Telemetry</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/status.css">
+  <script defer src="/status.js"></script>
+  <noscript><meta http-equiv="refresh" content="15"></noscript>
+</head>
+<body>
+  {{$s := index .Summary "all"}}
+  <div class="shell" id="app">
+    <header class="top-bar">
+      <div class="top-cell brand-cell">
+        <img class="manual-mark" src="/mark.svg" alt="" width="26" height="26">
+        <span class="brand-name">Komari{{if .Demo}} <span class="demo-label" data-zh="演示">Demo</span>{{end}}</span>
+        <span class="brand-host">{{.PublicHost}}</span>
+      </div>
+      <div class="top-cell status-cell">
+        <span class="live-indicator" role="status">
+          <span class="live-dot{{if ne $s.Online 2}} caution{{end}}" aria-hidden="true"></span>
+          <span id="status-txt">{{$s.Online}} / 2 Online</span>
+        </span>
+        <span class="clock-mono"><time datetime="{{.Stamp}}">{{.Clock}}</time> UTC+8</span>
+      </div>
+      <div class="top-cell controls-cell js-only">
+        <div class="spring-seg" id="seg-filter" role="group" aria-label="Nodes" data-aria="节点" data-setting="filter">
+          <button data-filter="all" data-zh="全部">All</button>
+          {{range .Cards}}<button data-filter="{{.Code}}" title="{{.Name}}">{{.Name}}</button>{{end}}
+        </div>
+        <div class="spring-seg" id="seg-lang" role="group" aria-label="Language" data-aria="语言" data-setting="lang">
+          <button data-lang="en" lang="en">EN</button>
+          <button data-lang="zh" lang="zh-CN">中</button>
+        </div>
+        <button class="tool-btn" id="btn-pause" aria-label="Pause refresh">
+          <svg id="ic-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11M13 4.5v11"/></svg>
+          <svg id="ic-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.5l9.5 5.5-9.5 5.5V4.5z" fill="currentColor" stroke="none"/></svg>
+          <span id="lbl-pause">5s</span>
+        </button>
+        <button class="tool-btn" id="btn-theme" aria-label="Dark theme">
+          <svg id="ic-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.6v1.9M10 15.5v1.9M2.6 10h1.9M15.5 10h1.9M4.8 4.8l1.3 1.3M13.9 13.9l1.3 1.3M15.2 4.8l-1.3 1.3M6.1 13.9l-1.3 1.3"/></svg>
+          <svg id="ic-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M15.3 12.2A5.8 5.8 0 0 1 7.8 4.7a6 6 0 1 0 7.5 7.5Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="overview" data-telemetry="{{json .Telemetry}}" data-summary="{{json .Summary}}">
+      <section class="plate plate-lift kpi-cell">
+        <div class="spec-label">
+          <span data-zh="采样覆盖率">Sample coverage</span>
+          <span class="pill gray">24H</span>
+        </div>
+        <div class="kpi-num" data-bind="Coverage">{{$s.Coverage}}</div>
+        <div class="kpi-sub">
+          {{range .Cards}}<span data-row="{{.Code}}"><span class="upper">{{.Code}}</span> {{.Coverage}}</span>{{end}}
+        </div>
+      </section>
+      <section class="plate plate-lift kpi-cell">
+        <div class="spec-label">
+          <span data-zh="聚合吞吐">Throughput</span>
+          <span class="pill blue">NET</span>
+        </div>
+        <div class="kpi-num">↓ <span id="kpi-down"><span data-bind="DownValue">{{$s.DownValue}}</span> <span class="kpi-unit" data-bind="DownUnit">{{$s.DownUnit}}</span></span></div>
+        <div class="kpi-sub"><span>↑ <span data-bind="Up" id="kpi-up">{{$s.Up}}</span></span></div>
+      </section>
+      <section class="plate plate-lift kpi-cell">
+        <div id="kpi-ping" class="kpi-group" {{if not $s.RouteCount}}hidden{{end}}>
+          <div class="spec-label">
+            <span data-zh="延迟 · 24H P50">Latency · 24H P50</span>
+            <span class="pill orange">RTT · ms</span>
+          </div>
+          <div class="kpi-num"><span data-bind="P50">{{$s.P50}}</span><span class="kpi-unit" id="p50-unit" {{if not $s.First}}hidden{{end}}>ms <span data-bind="First">{{$s.First}}</span></span></div>
+          <div class="kpi-sub"><span data-bind="Second">{{$s.Second}}</span><span><span data-zh="丢包">LOSS</span> <span data-bind="Loss">{{$s.Loss}}</span></span></div>
+        </div>
+        <div id="kpi-resources" class="kpi-group" {{if $s.RouteCount}}hidden{{end}}>
+          <div class="spec-label"><span data-zh="平均 CPU 用量">CPU Usage</span><span class="pill violet">AVG</span></div>
+          <div class="kpi-num" data-bind="CPU">{{$s.CPU}}</div>
+          <div class="kpi-sub"><span>RAM <span data-bind="RAM">{{$s.RAM}}</span></span><span><span data-zh="磁盘">DISK</span> <span data-bind="Disk">{{$s.Disk}}</span></span></div>
+        </div>
+      </section>
+      <section class="plate plate-lift kpi-cell">
+        <div class="spec-label">
+          <span data-zh="运行时长">Uptime</span>
+          <span class="pill gray" data-zh="5s 采样">5s POLL</span>
+        </div>
+        <div class="kpi-num"><span data-bind="Uptime">{{$s.Uptime}}</span><span class="kpi-unit" data-zh="最长">MAX</span></div>
+        <div class="kpi-sub">
+          <span><span data-zh="采样延迟">AGE</span> <span data-bind="Sync">{{$s.Sync}}</span></span>
+          <span><span data-zh="连接">CONN</span> <span data-bind="Connections">{{$s.Connections}}</span></span>
+        </div>
+      </section>
+
+      <div class="section-bar">
+        <h1 class="section-title">NODES</h1>
+        <span class="clock-mono" id="nodes-badge" data-bind="Names">{{$s.Names}}</span>
+      </div>
+      {{range .Cards}}
+      <article class="plate plate-lift node-plate" data-node="{{.Code}}" data-state="{{.State.EN}}" aria-labelledby="node-{{.Code}}">
+        <span class="reg-mark" aria-hidden="true">+ N0{{.Index}}</span>
+        <div class="node-head">
+          <div class="node-id-group">
+            <span class="callout-num n{{.Index}}">{{.Index}}</span>
+            {{if eq .Flag "DE"}}
+            <svg class="flag-svg" viewBox="0 0 36 24" aria-hidden="true">
+              <path fill="#171717" d="M0 0h36v8H0z"/><path fill="#d32229" d="M0 8h36v8H0z"/><path fill="#ffce00" d="M0 16h36v8H0z"/>
+            </svg>
+            {{else if eq .Flag "FR"}}
+            <svg class="flag-svg" viewBox="0 0 36 24" aria-hidden="true">
+              <path fill="#002654" d="M0 0h12v24H0z"/><path fill="#fff" d="M12 0h12v24H12z"/><path fill="#ed2939" d="M24 0h12v24H24z"/>
+            </svg>
+            {{else if eq .Flag "JP"}}
+            <svg class="flag-svg" viewBox="0 0 36 24" aria-hidden="true">
+              <rect width="36" height="24" fill="#fff"/><circle cx="18" cy="12" r="6.8" fill="#c62828"/>
+            </svg>
+            {{else if eq .Flag "US"}}
+            <svg class="flag-svg" viewBox="0 0 36 24" aria-hidden="true">
+              <defs><pattern id="stars-{{.Code}}" width="3" height="2.6" patternUnits="userSpaceOnUse"><path fill="#1e3a8a" d="M0 0h3v2.6H0z"/><circle cx=".75" cy=".65" r=".37" fill="white"/><circle cx="2.25" cy="1.95" r=".37" fill="white"/></pattern></defs>
+              <path fill="#fff" d="M0 0h36v24H0z"/><path stroke="#c62828" stroke-width="1.85" d="M0 .92h36M0 4.62h36M0 8.31h36M0 12h36M0 15.69h36M0 19.38h36M0 23.08h36"/>
+              <path fill="url(#stars-{{.Code}})" d="M0 0h16.5v13H0z"/>
+            </svg>
+            {{end}}
+            <div class="node-title-wrap">
+              <h2 class="node-code" id="node-{{.Code}}">{{.Name}}</h2>
+              {{if or .Region .RegionZH}}<span class="node-region" data-zh="{{.RegionZH}}">{{.Region}}</span>{{end}}
+            </div>
+          </div>
+          <div class="node-tags">
+            <span class="pill {{.RoleTone}}" data-zh="{{.RoleZH}}">{{.Role}}</span>
+            {{template "state" .State}}
+          </div>
+        </div>
+        <div class="meters">
+          {{range .Meters}}
+          <div class="meter-row {{.Tone}}">
+            <div class="meter-head"><span class="meter-name" data-zh="{{.ZH}}">{{.Name}}</span><span class="meter-val">{{.Value}}</span></div>
+            {{template "progress" .}}
+          </div>
+          {{end}}
+        </div>
+        <div class="spec-strip">
+          <div class="spec-cell">
+            <span class="spec-k" data-zh="↓ 下行">↓ IN</span>
+            <span class="spec-v in">{{.Down}}</span>
+            <span class="spec-d">24h PK {{.PeakDown}}</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-k" data-zh="↑ 上行">↑ OUT</span>
+            <span class="spec-v out">{{.Up}}</span>
+            <span class="spec-d">24h PK {{.PeakUp}}</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-k" data-zh="负载 1/5/15">LOAD 1/5/15</span>
+            <span class="spec-v">{{.Load}}</span>
+            <span class="spec-d">{{.Load5}} · {{.Load15}}</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-k">TCP / UDP</span>
+            <span class="spec-v">{{.TCP}} / {{.UDP}}</span>
+            <span class="spec-d"><span data-zh="运行">UP</span> {{.Uptime}}</span>
+          </div>
+        </div>
+        <div class="uptime-box">
+          <div class="uptime-meta">
+            <span data-zh="24H 分时采样覆盖率">24H SAMPLE COVERAGE</span>
+            <strong>{{.Coverage}}</strong>
+          </div>
+          <div class="uptime-track" id="uptime-{{.Code}}">
+            {{range .Segments}}<span class="u-bar {{.Tone}}" data-range-label="{{.Range}}" data-count="{{.Count}}" data-ratio="{{.Ratio}}" title="{{.Range}} UTC+8 · {{.Ratio}} · {{.Count}}/60 min"></span>{{end}}
+          </div>
+        </div>
+      </article>
+      {{end}}
+
+      <div class="section-bar">
+        <h2 class="section-title">TELEMETRY</h2>
+        <span class="pill warn" id="history-note" {{if eq $s.History "ready"}}hidden{{end}}>{{if eq $s.History "cached"}}Cached history{{else}}Awaiting history{{end}}</span>
+        <div class="bar-actions js-only">
+          <div class="spring-seg" id="seg-metric" role="group" aria-label="Metric" data-aria="指标" data-setting="metric">
+            <button data-metric="ping" data-zh="Ping 延迟">Ping RTT</button>
+            <button data-metric="compute" data-zh="CPU / 内存">CPU / RAM</button>
+          </div>
+          <div class="spring-seg" id="seg-range" role="group" aria-label="Time range" data-aria="时间窗" data-setting="range">
+            <button data-range="15m">15m</button><button data-range="1h">1h</button>
+            <button data-range="6h">6h</button><button data-range="24h">24h</button>
+          </div>
+        </div>
+      </div>
+      {{range .Charts}}
+      <section class="chart-plate" data-chart="{{.Kind}}" {{if .Hidden}}hidden{{end}}>
+        <div class="chart-top">
+          <h3 class="chart-name">
+            <span data-zh="{{.ZH}}">{{.Title}}</span>
+            <span class="pill {{.Tone}}">1h · {{.Unit}}</span>
+          </h3>
+          <div class="legend">
+            {{range .Lines}}
+            <button class="leg-btn {{.Tone}}" data-series="{{.ID}}" data-owner="{{.Node}}" aria-pressed="true" disabled><span class="swatch"></span>{{.Name}}</button>
+            {{end}}
+          </div>
+        </div>
+        <div class="chart-canvas" id="stage-{{.Kind}}">
+          <div class="y-axis" aria-hidden="true">{{range .Ticks}}<span>{{.}}</span>{{end}}</div>
+          <svg class="chart-svg" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="{{.Title}}" data-aria="{{.ZH}}">
+            <defs>
+              {{range .Lines}}
+              <linearGradient id="fill-{{.ID}}" class="{{.Tone}}" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="currentColor" stop-opacity=".15"/>
+                <stop offset="100%" stop-color="currentColor" stop-opacity=".01"/>
+              </linearGradient>
+              {{end}}
+            </defs>
+            <path class="g-line" d="M0 0H600 M0 40H600 M0 80H600 M0 120H600 M0 160H600"/>
+            <rect class="scrub-band" width="0" height="160"/>
+            {{range .Lines}}
+            <g class="trace {{.Tone}}" data-line="{{.ID}}">
+              <path class="area" fill="url(#fill-{{.ID}})"/>
+              <path class="curve" d="{{.Path}}"/>
+              <path class="marker"/>
+            </g>
+            {{end}}
+            <path class="crosshair"/>
+          </svg>
+          <div class="x-axis" aria-hidden="true"><span>−60m</span><span>−40m</span><span>−20m</span><span data-zh="现在">Now</span></div>
+          <div class="chart-empty" {{if not .Empty}}hidden{{end}}>{{if eq .Kind "ping"}}No ping samples{{else}}No samples in this range{{end}}</div>
+        </div>
+        <div class="chart-foot">
+          <span class="chart-stats">{{if not .Empty}}{{.Key}} · AVG <strong>{{.Average}}</strong> · PEAK <strong>{{.Peak}} {{.Unit}}</strong>{{else}}—{{end}}</span>
+          <span class="js-only drag-hint" data-zh="拖拽对比">Drag to compare</span>
+        </div>
+      </section>
+      {{end}}
+
+      <div class="section-bar">
+        <h2 class="section-title">DATA MATRIX</h2>
+        <div class="spring-seg js-only" id="seg-table" role="group" aria-label="Data view" data-aria="数据视图" data-setting="table">
+          <button data-table="metrics" data-zh="指标">Metrics</button>
+          <button data-table="routes" data-zh="线路延迟">Routes</button>
+          <button data-table="events" data-zh="事件">Events</button>
+        </div>
+      </div>
+
+      <section class="table-plate">
+        <div class="t-panel" id="tp-metrics">
+          <div class="table-scroll">
+            <table class="n-db">
+              <caption data-zh="指标">Metrics</caption>
+              <thead>
+                <tr>
+                  <th data-zh="节点">Node</th><th data-zh="状态">Status</th><th data-zh="角色">Role</th>
+                  <th class="num">CPU</th><th class="num" data-zh="内存">RAM</th><th class="num" data-zh="磁盘">Disk</th>
+                  <th class="num" data-zh="负载 (1/5/15)">Load (1/5/15)</th>
+                  <th class="num" data-zh="↓ 下行 / ↑ 上行">↓ In / ↑ Out</th>
+                  <th class="num">TCP/UDP</th><th class="num" data-zh="运行时长">Uptime</th>
+                  <th class="num" data-zh="24H 覆盖率">24H Coverage</th>
+                </tr>
+              </thead>
+              <tbody>
+                {{range .Cards}}
+                <tr data-row="{{.Code}}">
+                  <td>{{template "alias" .}}</td>
+                  <td>{{template "state" .State}}</td>
+                  <td><span class="pill gray" data-zh="{{.RoleZH}}">{{.Role}}</span></td>
+                  {{range $i,$m := .Meters}}{{if lt $i 3}}
+                  <td class="num mono"><span class="mini-prog {{.Tone}}">{{template "progress" .}}{{.Value}}</span></td>
+                  {{end}}{{end}}
+                  <td class="num mono" title="24h AVG {{.MeanLoad}}">{{.Load}} / {{.Load5}} / {{.Load15}}</td>
+                  <td class="num mono">{{.Down}} / {{.Up}}</td>
+                  <td class="num mono">{{.TCP}} / {{.UDP}}</td>
+                  <td class="num mono">{{.Uptime}}</td>
+                  <td class="num mono">{{.Coverage}}</td>
+                </tr>
+                {{end}}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>CNT <strong data-bind="Count" id="ft-cnt">{{$s.Count}}</strong></td>
+                  <td>ON <strong data-bind="Online">{{$s.Online}}</strong></td><td></td>
+                  <td class="num">AVG <strong data-bind="CPU">{{$s.CPU}}</strong></td>
+                  <td class="num">AVG <strong data-bind="RAM">{{$s.RAM}}</strong></td>
+                  <td class="num">AVG <strong data-bind="Disk">{{$s.Disk}}</strong></td>
+                  <td class="num">1M <strong data-bind="Load">{{$s.Load}}</strong></td>
+                  <td class="num">SUM <strong data-bind="Down">{{$s.Down}}</strong> / <strong data-bind="Up">{{$s.Up}}</strong></td>
+                  <td class="num">SUM <strong data-bind="Connections">{{$s.Connections}}</strong></td>
+                  <td class="num">MAX <strong data-bind="Uptime">{{$s.Uptime}}</strong></td>
+                  <td class="num">24H <strong data-bind="Coverage">{{$s.Coverage}}</strong></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <div class="t-panel" id="tp-routes">
+          <div class="table-scroll">
+            <table class="n-db">
+              <caption data-zh="线路延迟">Routes</caption>
+              <thead>
+                <tr>
+                  <th data-zh="节点">Node</th><th data-zh="线路">Route</th>
+                  <th class="num">RTT</th><th class="num">AVG · 24h</th>
+                  <th class="num">P50 · 24h</th><th class="num">P95 · 1h</th><th class="num">P99 · 24h</th>
+                  <th class="num" data-zh="范围 · 24h">Min–Max · 24h</th>
+                  <th class="num" data-zh="抖动 · 1h">Jitter · 1h</th><th class="num" data-zh="丢包 · 24h">Loss · 24h</th>
+                </tr>
+              </thead>
+              <tbody>
+                {{range $c := .Cards}}{{range .Routes}}
+                <tr data-row="{{$c.Code}}">
+                  <td>{{template "alias" $c}}</td>
+                  <td class="mono"><span data-zh="线路">Probe</span> {{.Number}}</td>
+                  <td class="num mono">{{.RTT}}</td><td class="num mono">{{.Average}}</td>
+                  <td class="num mono">{{.P50}}</td><td class="num mono">{{.P95}}</td><td class="num mono">{{.P99}}</td>
+                  <td class="num mono">{{.Range}}</td><td class="num mono">{{.Jitter}}</td><td class="num mono">{{.Loss}}</td>
+                </tr>
+                {{end}}{{end}}
+                <tr class="empty-row" {{if $s.RouteCount}}hidden{{end}}><td colspan="10" data-zh="暂无探测线路">No ping routes available</td></tr>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="2">CNT <strong data-bind="RouteCount">{{$s.RouteCount}}</strong></td>
+                  <td class="num">AVG <strong data-bind="RTT">{{$s.RTT}}</strong></td><td colspan="2"></td>
+                  <td class="num">MAX <strong data-bind="Max95">{{$s.Max95}}</strong></td><td colspan="2"></td>
+                  <td class="num">AVG <strong data-bind="Jitter">{{$s.Jitter}}</strong></td>
+                  <td class="num">AVG <strong data-bind="Loss">{{$s.Loss}}</strong></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <div class="t-panel" id="tp-events">
+          <div class="table-scroll">
+            <table class="n-db">
+              <caption data-zh="事件">Events</caption>
+              <thead>
+                <tr><th>UTC+8</th><th data-zh="节点">Node</th><th data-zh="事件">Event</th>
+                  <th class="num" data-zh="持续时间">Duration</th><th data-zh="代码">Code</th></tr>
+              </thead>
+              <tbody>
+                {{range .Events}}
+                <tr data-row="{{.Node.Code}}">
+                  <td class="mono">{{.At}}</td><td>{{template "alias" .Node}}</td>
+                  <td>{{template "state" .State}}</td><td class="num mono">{{.Duration}}</td><td class="mono">{{.State.Code}}</td>
+                </tr>
+                {{end}}
+                <tr class="empty-row" {{if $s.EventCount}}hidden{{end}}><td colspan="5" data-zh="暂未观测到状态变化">No status changes observed</td></tr>
+              </tbody>
+              <tfoot><tr><td colspan="5">CNT <strong data-bind="EventCount">{{$s.EventCount}}</strong></td></tr></tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div class="popover" id="popover" role="tooltip" hidden></div>
+</body>
+</html>
+
+{{define "alias"}}<span class="pill mono alias {{.Tone}}">{{.Name}}</span>{{end}}
+{{define "state"}}<span class="pill {{.Tone}}"><span class="dot"></span><span data-zh="{{.ZH}}">{{.EN}}</span></span>{{end}}
+{{define "progress"}}{{if .Level}}<progress max="100" value="{{.Level}}" aria-label="{{.Name}}" data-aria="{{.ZH}}"></progress>{{else}}<span class="bar-track"></span>{{end}}{{end}}
